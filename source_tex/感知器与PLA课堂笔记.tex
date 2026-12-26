@@ -1,0 +1,214 @@
+\documentclass[11pt,a4paper]{ctexart}
+\usepackage[margin=2.25cm,headheight=15pt]{geometry}
+\usepackage{amsmath,amssymb,booktabs,array,xcolor,graphicx,fancyhdr,enumitem,hyperref,tcolorbox}
+\usepackage{setspace,needspace}
+\definecolor{ink}{HTML}{18334A}
+\definecolor{teal}{HTML}{087F83}
+\definecolor{pale}{HTML}{EAF5F3}
+\definecolor{gold}{HTML}{AD6C26}
+\definecolor{light}{HTML}{F5F7F9}
+\hypersetup{colorlinks=true,linkcolor=teal,urlcolor=teal}
+\setlength{\parindent}{0pt}\setlength{\parskip}{0.5em}\setstretch{1.23}
+\setlist[itemize]{leftmargin=1.8em,itemsep=0.2em,topsep=0.3em}
+\setlist[enumerate]{leftmargin=2em,itemsep=0.2em,topsep=0.3em}
+\pagestyle{fancy}\fancyhf{}\fancyhead[L]{\small\color{ink}模式识别与机器学习 · 课堂笔记}\fancyhead[R]{\small\color{teal}2026.11.10}\fancyfoot[C]{\small\thepage}\renewcommand{\headrulewidth}{0.3pt}
+\ctexset{section={format=\Large\bfseries\color{ink},beforeskip=1.2em,afterskip=.5em},subsection={format=\large\bfseries\color{teal},beforeskip=.9em,afterskip=.3em}}
+\newtcolorbox{keybox}{colback=pale,colframe=teal,boxrule=.45pt,arc=2mm,left=3mm,right=3mm,top=2mm,bottom=2mm}
+\newtcolorbox{notebox}{colback=light,colframe=gray!35,boxrule=.4pt,arc=1mm,left=3mm,right=3mm,top=2mm,bottom=2mm}
+\newcommand{\src}[1]{{\small\color{gray}〔#1〕}}
+\begin{document}
+\begin{titlepage}
+\vspace*{2cm}
+{\large\color{teal}\bfseries PATTERN RECOGNITION \& MACHINE LEARNING}\par\vspace{1.5cm}
+{\Huge\bfseries\color{ink}感知器与 PLA}\par\vspace{.5cm}
+{\LARGE\color{ink}从线性判别到收敛证明}\par\vspace{1cm}
+{\color{teal}\rule{0.7\textwidth}{2pt}}\par\vspace{.7cm}
+{\large 课堂笔记 · 2026 年 11 月 10 日 10:25}\par\vspace{1.3cm}
+\begin{keybox}
+\textbf{本节主线}\quad 建立线性分类模型，解释分类面的几何意义；利用错分样本更新参数；证明线性可分条件下更新次数有限；用 Pocket 思路处理不可分情形。
+\end{keybox}
+\vfill
+\small 依据课堂录音文字转写与《第二次课：感知器算法》课件整理。时间标记为录音相对时间；课件页码为 PDF 阅读器中的物理页码，每页通常包含两张幻灯片。课堂原话中不严谨之处已在正文解释；未取得原始音频，无法独立核实转写误识别。
+\end{titlepage}
+\tableofcontents\newpage
+\section{先建立全局图景}
+\src{录音 00:00--03:18、24:26--29:22；课件 PDF 第 6、16--18 页}
+
+感知器解决一个二分类问题：输入特征向量，输出所属类别。它包含两个不同层次：\textbf{模型}规定如何用参数计算预测；\textbf{学习算法}依据带标签训练样本确定参数。感知器模型是线性打分加符号判决；PLA（Perceptron Learning Algorithm）是本节学习该模型参数的规则。
+
+训练集记为 $\mathcal D=\{(\boldsymbol z_i,y_i)\}_{i=1}^{N}$，其中 $\boldsymbol z_i\in\mathbb R^d$，$y_i\in\{+1,-1\}$。为避免符号混淆，本笔记将\textbf{原始特征}记为 $\boldsymbol z$、\textbf{增广特征}记为 $\boldsymbol x$，将原空间权重记为 $\boldsymbol a$、增广权重记为 $\boldsymbol w$。
+
+\begin{keybox}
+线性分数 $f(\boldsymbol z)=\boldsymbol a^\mathsf T\boldsymbol z+b$；预测类别 $\hat y=\operatorname{sign}(f(\boldsymbol z))$。判别边界是 $f(\boldsymbol z)=0$。分数保留大小信息，符号函数只保留正负信息。
+\end{keybox}
+
+当分数恰为零时，不同实现可以规定不同的输出；本节 PLA 把 $yf\leq 0$ 都视为需要更新，因此边界上的样本也不算严格正确。
+
+\section{模型、阈值与增广}
+\src{录音 00:00--03:18；课件 PDF 第 6 页}
+
+\subsection{输入、权重和阈值}
+可先把判别式写成 $f(\boldsymbol z)=\boldsymbol a^\mathsf T\boldsymbol z-\theta$。这里 $\boldsymbol a=(a_1,\ldots,a_d)^\mathsf T$ 决定每个特征对分数的贡献，$\theta$ 是阈值；二者都是需要学习的参数。令 $b=-\theta$，便得到通常的偏置形式 $f=\boldsymbol a^\mathsf T\boldsymbol z+b$。
+
+把常数项也写成一次内积：
+\[
+\boldsymbol x=\begin{bmatrix}1\\\boldsymbol z\end{bmatrix},\quad
+\boldsymbol w=\begin{bmatrix}b\\\boldsymbol a\end{bmatrix},\quad
+f(\boldsymbol z)=\boldsymbol w^\mathsf T\boldsymbol x.
+\]
+增广只改变记号，不增加原始样本的实际测量特征。注意：若原式是减去阈值 $\theta$，增广权重第一项是 $-\theta$，不能直接当作 $+\theta$。后文涉及 PLA 更新和证明时，$\boldsymbol x,\boldsymbol w$ 均为增广向量。
+
+\subsection{一个一维小例子}
+若 $f(z)=2z-4$，则阈值 $\theta=4$、偏置 $b=-4$，增广向量分别为 $\boldsymbol x=(1,z)^\mathsf T$、$\boldsymbol w=(-4,2)^\mathsf T$。$z=3$ 时分数为 $2$，预测 $+1$；$z=1$ 时分数为 $-2$，预测 $-1$。这里的例子是笔记补充，用来说明记号。
+
+\section{几何意义：一条分界线与它的法向量}
+\src{录音 06:32--17:25；课件 PDF 第 9--11 页}
+
+方程 $\boldsymbol a^\mathsf T\boldsymbol z+b=0$ 在二维是直线，在三维是平面，在更高维称为超平面。对边界上任意两点 $\boldsymbol z_1,\boldsymbol z_2$，两式相减得
+\[
+\boldsymbol a^\mathsf T(\boldsymbol z_1-\boldsymbol z_2)=0.
+\]
+向量 $\boldsymbol z_1-\boldsymbol z_2$ 沿着分类面，而它与 $\boldsymbol a$ 的内积为零，所以\textbf{$\boldsymbol a$ 是原空间分类面的法向量}。改变 $\boldsymbol a$ 的方向会改变分类面的朝向；固定 $\boldsymbol a$ 而改变 $b$，分类面平行移动。
+
+取边界上一点 $\boldsymbol z_0$，并令单位法向量为 $\boldsymbol n=\boldsymbol a/\|\boldsymbol a\|$，则点 $\boldsymbol z$ 到边界沿正法向方向的有符号距离为
+\[
+r=(\boldsymbol z-\boldsymbol z_0)^\mathsf T\boldsymbol n
+=\frac{\boldsymbol a^\mathsf T\boldsymbol z+b}{\|\boldsymbol a\|}
+=\frac{f(\boldsymbol z)}{\|\boldsymbol a\|},\qquad \boldsymbol a\ne\boldsymbol 0.
+\]
+正负号表示点处于超平面的哪一侧；普通几何距离是 $|r|$。把 $\boldsymbol z=\boldsymbol0$ 代入，有符号距离为 $b/\|\boldsymbol a\|$。
+\begin{notebox}
+\textbf{两个常见混淆。}距离公式中的分子是未经符号函数处理的实数分数，不能替换为只取 $\pm1$ 的预测类别；分母是原特征空间法向量 $\boldsymbol a$ 的范数，不能直接使用含偏置的增广向量 $\boldsymbol w$ 的范数。
+\end{notebox}
+
+\section{从图像到向量，再到类别得分}
+\src{录音 03:18--06:15、17:58--24:00；课件 PDF 第 8、12 页}
+
+分类器接收向量而不是直接理解图像。课堂举了两种特征表达方式：把图像分成四块，计算各块灰度均值，得到四维向量；或者把每个像素的每个通道按固定顺序排列，形成更高维的向量。$32\times32\times3$ 的彩色图像展平后有 $3072$ 个像素特征；相应的像素权重为 $3072$ 维，若再加入偏置，增广参数为 $3073$ 维。
+
+对于多类示意，可对每个类别计算一个线性得分 $s_k(\boldsymbol z)=\boldsymbol a_k^\mathsf T\boldsymbol z+b_k$，再采用
+\[
+\hat k=\operatorname*{arg\,max}_{k}\ s_k(\boldsymbol z).
+\]
+课堂展示了将各类权重重排为图像的方式：权重图未必长得像清晰的飞机或汽车，但它仍可以与输入计算得分。老师借此引出卷积网络可以逐层形成从局部轮廓到更抽象结构的特征。多个独立训练的二分类器的输出尺度未必天然一致；直接比较分数需要采用适当的多类决策或校准方式。
+
+\subsection{点积为什么能反映某种匹配程度？}
+\[
+\boldsymbol a^\mathsf T\boldsymbol z
+=\|\boldsymbol a\|\,\|\boldsymbol z\|\cos\phi.
+\]
+在两个向量模长固定的条件下，夹角越小，点积越大。一般情况下，点积还受到两个模长影响，不能只凭夹角解释；若两向量非零，余弦相似度是 $\boldsymbol a^\mathsf T\boldsymbol z/(\|\boldsymbol a\|\|\boldsymbol z\|)$。偏置项也会影响实际类别得分。
+
+\begin{notebox}
+\textbf{课件例题核对：}PDF 第 8 页（幻灯片 15）同一例中上方权重的第二项写成 1.5，而下方算式使用 0.5；课件给出的 451.2 与 0.5 的算式一致，若改用 1.5 则得到 577.2。复习时请留意这一笔误。
+\end{notebox}
+
+\Needspace{8\baselineskip}
+\section{PLA：让错分样本推动参数变化}
+\src{录音 34:12--51:22；课件 PDF 第 16--22 页}
+
+\subsection{判定错分与更新公式}
+对标签 $y_i\in\{+1,-1\}$，当 $y_i\boldsymbol w^\mathsf T\boldsymbol x_i>0$ 时预测严格正确；当乘积不大于零时，样本错分或恰落在边界上。基础 PLA 从 $\boldsymbol w_0=\boldsymbol0$ 开始，反复选择满足条件的样本，更新为
+\[
+\boxed{\quad\boldsymbol w_{t+1}=\boldsymbol w_t+y_i\boldsymbol x_i
+\quad\text{当 } y_i\boldsymbol w_t^\mathsf T\boldsymbol x_i\le0.\quad}
+\]
+若引入学习率 $\eta>0$，则增量为 $\eta y_i\boldsymbol x_i$；本节采用 $\eta=1$。这里 $t$ 按\textbf{实际更新次数}计，而不是按检查过的所有样本计。
+
+标签为 $+1$ 时加上样本；标签为 $-1$ 时减去样本。为了严格说明更新确实朝有利于当前样本的方向：
+\[
+y_i\boldsymbol w_{t+1}^\mathsf T\boldsymbol x_i
+=y_i\boldsymbol w_t^\mathsf T\boldsymbol x_i+\|\boldsymbol x_i\|^2.
+\]
+因此当前样本的\textbf{标签乘分数}增加了 $\|\boldsymbol x_i\|^2$。但增加后仍可能不大于零，\textbf{一次更新不保证当前样本立即分对}；同时分类面改变，也可能使原本正确的其他样本变错。
+
+\subsection{手算一遍（笔记补充）}
+考虑两个原始二维样本 $\boldsymbol z_+=(2,1)^\mathsf T,y_+=+1$ 和 $\boldsymbol z_-=(-1,1)^\mathsf T,y_-=-1$。按照“常数 1 放第一项”增广：$\boldsymbol x_+=(1,2,1)^\mathsf T$，$\boldsymbol x_-=(1,-1,1)^\mathsf T$。
+\begin{enumerate}
+\item 初始 $\boldsymbol w_0=(0,0,0)^\mathsf T$，正样本标签乘分数为 $0$，需要更新：$\boldsymbol w_1=\boldsymbol x_+=(1,2,1)^\mathsf T$。
+\item 检查负样本，$\boldsymbol w_1^\mathsf T\boldsymbol x_-=1-2+1=0$；边界也触发更新：$\boldsymbol w_2=\boldsymbol w_1-\boldsymbol x_-=(0,3,0)^\mathsf T$。
+\item 全集复查：$y_+\boldsymbol w_2^\mathsf T\boldsymbol x_+=6>0$；$y_-\boldsymbol w_2^\mathsf T\boldsymbol x_-=3>0$，故停止。得到的边界是 $3z_1=0$。
+\end{enumerate}
+\textbf{手算顺序：}写清增广向量和标签；逐项算 $y_i\boldsymbol w^\mathsf T\boldsymbol x_i$；需要更新时再算新权重；最后对\emph{所有}样本复查。记录样本访问顺序，因为不同顺序可能得到不同解。
+
+\subsection{停止、损失和泛化}
+训练错分数可记为 $E(\boldsymbol w)=\sum_i\mathbf1[y_i\boldsymbol w^\mathsf T\boldsymbol x_i\le0]$。基础 PLA 在所有训练样本均严格分类正确时停止，即 $E=0$。更新虽然改善了当前样本的标签分数，但 $E$ 未必每次下降。分类面往往不唯一；训练集全对也不意味着测试集一定全对。老师提醒课堂相关计算题要细心，且后续有编程实践；具体题目和提交要求以实际作业为准。
+
+\Needspace{8\baselineskip}
+\section{为什么线性可分时一定停止？}
+\src{录音 51:53--1:08:49；课件 PDF 第 24--26 页}
+
+\subsection{条件与要证明的结论}
+有限训练集\textbf{严格线性可分}，指存在增广权向量 $\boldsymbol u$ 使所有样本 $y_i\boldsymbol u^\mathsf T\boldsymbol x_i>0$。把它归一化到 $\|\boldsymbol u\|=1$ 后，有限个严格正数必有正的最小值：
+\[
+\gamma=\min_i y_i\boldsymbol u^\mathsf T\boldsymbol x_i>0,
+\qquad R=\max_i\|\boldsymbol x_i\|.
+\]
+设初始权重为零，每次使用上节更新规则。要证明：实际更新次数 $T$ 满足 $T\le (R/\gamma)^2$，因此不可能无限更新。这里 $R$ 与 $\gamma$ 使用的是\textbf{增广空间}向量，不应直接混同于原始空间到分类面的几何距离。
+
+\subsection{第一步：沿一个可分方向的投影至少线性增长}
+第 $t$ 次更新选中样本 $(\boldsymbol x_t,y_t)$。将更新式两边与 $\boldsymbol u$ 做内积：
+\[
+\boldsymbol u^\mathsf T\boldsymbol w_{t+1}
+=\boldsymbol u^\mathsf T\boldsymbol w_t+y_t\boldsymbol u^\mathsf T\boldsymbol x_t
+\ge\boldsymbol u^\mathsf T\boldsymbol w_t+\gamma.
+\]
+因为每一个训练样本都满足间隔至少为 $\gamma$，而 $\boldsymbol w_0=0$，经过 $T$ 次更新可得
+\[
+\boxed{\boldsymbol u^\mathsf T\boldsymbol w_T\ge T\gamma.}
+\]
+直观地说，每次更新都会为权向量沿着这个可分方向的投影至少增加 $\gamma$。
+
+\subsection{第二步：权重长度的平方至多线性增长}
+展开更新后权向量的平方：
+\begin{align*}
+\|\boldsymbol w_{t+1}\|^2
+&=\|\boldsymbol w_t+y_t\boldsymbol x_t\|^2\\
+&=\|\boldsymbol w_t\|^2+2y_t\boldsymbol w_t^\mathsf T\boldsymbol x_t+\|\boldsymbol x_t\|^2\\
+&\le \|\boldsymbol w_t\|^2+R^2.
+\end{align*}
+不等式的关键是：\textbf{只有} $y_t\boldsymbol w_t^\mathsf T\boldsymbol x_t\le0$ 的样本才触发更新，因此中间交叉项不大于零；又因为每个样本长度不超过 $R$。从零向量累加 $T$ 次：
+\[
+\boxed{\|\boldsymbol w_T\|^2\le TR^2,\qquad \|\boldsymbol w_T\|\le R\sqrt T.}
+\]
+
+\subsection{第三步：两种增长速度只能同时成立有限次}
+由柯西--施瓦茨不等式及 $\|\boldsymbol u\|=1$，结合前两步：
+\[
+T\gamma\le \boldsymbol u^\mathsf T\boldsymbol w_T
+\le\|\boldsymbol u\|\,\|\boldsymbol w_T\|
+\le R\sqrt T.
+\]
+当 $T>0$ 时，两边除以 $\sqrt T$ 再平方，得到 $T\le (R/\gamma)^2$。左侧所需的投影至少按 $T$ 增长，而向量长度最多按 $\sqrt T$ 增长；更新次数过多会产生矛盾，故更新次数有限。
+
+\begin{notebox}
+\textbf{不要把直觉当成证明：}这个推导不保证每一步与 $\boldsymbol u$ 的夹角都变小，也不要求权向量方向逐步收敛到某个唯一的理想方向。上界通常依赖事先未知的可分方向及其间隔，不能仅凭 PLA 暂时没有停止就断定数据不可分。线性可分性本身可以另行建模为可行性问题，并非原则上无法判断。
+\end{notebox}
+
+\Needspace{8\baselineskip}
+\section{不可分时：Pocket 保留较好的候选}
+\src{录音 1:09:04--1:16:19；课件 PDF 第 28--30 页}
+
+如果不存在能严格分对所有训练样本的线性分类面，基础 PLA 的零训练错误停止条件无法满足。Pocket 的核心是给更新过程设定预算，并把遇到的较好权重放进“口袋”，最后返回它。课堂介绍了增广和初始化、错分样本更新、统计错分数、随机选取错分样本及最大迭代次数。
+
+\subsection{一种标准实现（补充整理）}
+\begin{enumerate}
+\item 初始化当前参数 $\boldsymbol w$；令口袋参数 $\boldsymbol w_{\mathrm{best}}=\boldsymbol w$，计算其训练错分数。
+\item 如果当前参数没有错分样本，停止；否则选择一个错分样本，按 PLA 规则更新当前参数。
+\item 计算更新后参数的训练错分数。若它小于口袋中记录的最小错分数，则更新口袋；相等时可约定保留旧参数。
+\item 未达到更新预算则重复；达到预算后返回 $\boldsymbol w_{\mathrm{best}}$，而不是无条件返回最后一次的参数。
+\end{enumerate}
+口袋参数保证的是\textbf{本次运行实际比较过的候选中}训练错分数最小；有限次运行不保证找到所有线性分类器中的全局最优，也不保证测试效果最佳。设置上限的目的在于使算法具有明确的实际终止条件。
+
+\section{考前回顾与自检}
+\begin{enumerate}
+\item 能否从 $\boldsymbol a^\mathsf T\boldsymbol z-\theta$ 正确写出 $b=-\theta$ 和增广形式？
+\item 为什么原空间的法向量是 $\boldsymbol a$？为什么有符号距离要除以 $\|\boldsymbol a\|$？
+\item 给定样本、标签和当前权重，能否判断 $y_i\boldsymbol w^\mathsf T\boldsymbol x_i\le0$ 并准确更新？
+\item 能否解释一次更新只保证当前样本的标签分数增加，并不保证总错分数单调下降？
+\item 能否独立复现收敛证明的两条界：$\boldsymbol u^\mathsf T\boldsymbol w_T\ge T\gamma$ 与 $\|\boldsymbol w_T\|\le R\sqrt T$？
+\item 能否区分 PLA 停止得到的可行解、Pocket 访问过的最好候选以及全局最优解？
+\end{enumerate}
+\vspace{.5em}\hrule\vspace{.5em}
+\small\textbf{资料与边界：}《第二次课-感知器算法yang2024.pdf》；用户提供的 2026-11-10 课堂录音文字转写。本文中的手算例子和 Pocket 伪流程为帮助理解而补充；课堂尚未给出具体作业题面，不在此虚构题目或答案。
+\end{document}
